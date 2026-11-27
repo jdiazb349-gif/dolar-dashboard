@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dólar USD/CLP</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; background:#0f172a; color:#e2e8f0; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color:#94a3b8; font-size: 13px; margin-bottom: 24px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr)); gap:14px; margin-bottom:28px; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:14px; padding:18px; }
+  .card .label { font-size:12px; color:#94a3b8; text-transform:uppercase; letter-spacing:.04em; }
+  .card .big { font-size:28px; font-weight:700; margin-top:6px; }
+  .panel { background:#1e293b; border:1px solid #334155; border-radius:14px; padding:20px; min-height:200px; }
+  footer { margin-top:22px; font-size:12px; color:#64748b; text-align:center; }
+  .msg { color:#94a3b8; text-align:center; padding:40px 0; }
+  .err { color:#f87171; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Dólar observado USD/CLP</h1>
+  <div class="sub">Fuente: mindicador.cl · <span id="estado">Cargando datos en vivo…</span></div>
+
+  <div class="cards" id="cards" style="display:none">
+    <div class="card"><div class="label">Último valor (<span id="ultFecha">-</span>)</div><div class="big" id="ultValor">-</div></div>
+    <div class="card"><div class="label">Variación vs día previo</div><div class="big" id="variacion">-</div></div>
+    <div class="card"><div class="label">Máximo del período</div><div class="big" id="maximo">-</div></div>
+    <div class="card"><div class="label">Mínimo del período</div><div class="big" id="minimo">-</div></div>
+  </div>
+
+  <div class="panel">
+    <div id="cargando" class="msg">Cargando gráfico…</div>
+    <canvas id="grafico" height="120" style="display:none"></canvas>
+  </div>
+
+  <footer id="pie"></footer>
+</div>
+
+<script>
+const API = "https://mindicador.cl/api/dolar";
+const clp = n => "$" + n.toLocaleString("es-CL", {minimumFractionDigits:2, maximumFractionDigits:2});
+
+async function cargar() {
+  try {
+    const r = await fetch(API);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+
+    // La serie viene de más reciente a más antigua; la ordenamos ascendente.
+    const serie = data.serie.slice().reverse();
+    const fechas = serie.map(x => x.fecha.slice(0,10));
+    const valores = serie.map(x => x.valor);
+
+    const ultimo = valores[valores.length-1];
+    const anterior = valores.length > 1 ? valores[valores.length-2] : ultimo;
+    const varAbs = ultimo - anterior;
+    const varPct = anterior ? (varAbs/anterior*100) : 0;
+    const signo = varAbs >= 0 ? "+" : "";
+    const color = varAbs >= 0 ? "#16a34a" : "#dc2626";
+
+    document.getElementById("ultFecha").textContent = fechas[fechas.length-1];
+    document.getElementById("ultValor").textContent = clp(ultimo);
+    const v = document.getElementById("variacion");
+    v.textContent = signo + varAbs.toLocaleString("es-CL",{minimumFractionDigits:2,maximumFractionDigits:2}) + " (" + signo + varPct.toFixed(2) + "%)";
+    v.style.color = color;
+    document.getElementById("maximo").textContent = clp(Math.max(...valores));
+    document.getElementById("minimo").textContent = clp(Math.min(...valores));
+
+    document.getElementById("estado").textContent = "Actualizado en vivo: " + new Date().toLocaleString("es-CL");
+    document.getElementById("cards").style.display = "grid";
+    document.getElementById("pie").textContent = serie.length + " registros del período";
+
+    document.getElementById("cargando").style.display = "none";
+    const cv = document.getElementById("grafico");
+    cv.style.display = "block";
+    new Chart(cv, {
+      type: "line",
+      data: { labels: fechas, datasets: [{ label:"USD/CLP", data: valores, borderColor:"#38bdf8", backgroundColor:"rgba(56,189,248,.15)", fill:true, tension:.25, pointRadius:1 }] },
+      options: {
+        plugins: { legend: { display:false } },
+        scales: {
+          x: { ticks: { color:"#94a3b8", maxTicksLimit:10 }, grid: { color:"#1e293b" } },
+          y: { ticks: { color:"#94a3b8" }, grid: { color:"#1e293b" } }
+        }
+      }
+    });
+  } catch (e) {
+    document.getElementById("estado").innerHTML = '<span class="err">No se pudo cargar (' + e.message + ')</span>';
+    document.getElementById("cargando").innerHTML = '<span class="err">Error al leer la API. Reintenta en unos minutos.</span>';
+  }
+}
+cargar();
+</script>
+</body>
+</html>
